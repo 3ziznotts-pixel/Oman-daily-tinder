@@ -1,2 +1,2 @@
-# Oman-daily-tinder
-Oman Daily tinder
+# Oman-daily-tender
+Oman Daily tender
