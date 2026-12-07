@@ -1,0 +1,63 @@
+name: Daily Oman Tender Board Scraper
+
+on:
+  schedule:
+    # 04:00 UTC = 08:00 Oman Time (GST / UTC+4)
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-tender-scraper
+  cancel-in-progress: false
+
+jobs:
+  scrape-tenders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: python -m playwright install --with-deps chromium
+
+      - name: Run tender scraper
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scrape_tenders.py
+
+      - name: Upload new tenders Excel report
+        uses: actions/upload-artifact@v4
+        with:
+          name: new-tenders-${{ github.run_id }}
+          path: tenders_*.xlsx
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Commit and push updated seen_tenders.json
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add seen_tenders.json
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: update seen_tenders.json ($(date -u +'%Y-%m-%d'))"
+            git push
+          else
+            echo "No new tenders found; skipping commit."
+          fi
